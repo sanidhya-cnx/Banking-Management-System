@@ -29,3 +29,9 @@ java -cp 'target/classes:target/dependency/*' com.banking.BankingApplication
 ```
 
 On Windows, use a semicolon as the classpath separator.
+
+## Account management
+
+Choose **Create an account** and enter a new customer's name and email. The application creates the customer and a zero-balance account together, then shows the account number.
+
+Choose **Look up an account** and enter that number to view the customer's name and the current balance.

@@ -152,13 +152,20 @@ public final class BankingApplication {
         var account = accounts.findById(accountId)
                 .orElseThrow(() -> new IllegalArgumentException("Account not found."));
         var history = transactions.findByAccountId(account.id());
-        System.out.printf("Transaction history for account %d%n", account.id());
+        System.out.printf("Transaction history for account %d (%s)%n",
+                account.id(), account.customer().fullName());
         if (history.isEmpty()) {
             System.out.println("No transactions found.");
             return;
         }
         for (var transaction : history) {
-            System.out.printf("Transaction %d%n", transaction.id());
+            String relatedAccount = switch (transaction.type()) {
+                case TRANSFER_IN -> " | From account " + transaction.relatedAccountId();
+                case TRANSFER_OUT -> " | To account " + transaction.relatedAccountId();
+                case DEPOSIT, WITHDRAWAL -> "";
+            };
+            System.out.printf("%s | #%d | %s | %s%s%n", transaction.createdAt(), transaction.id(),
+                    transaction.type(), transaction.amount().toPlainString(), relatedAccount);
         }
     }
 

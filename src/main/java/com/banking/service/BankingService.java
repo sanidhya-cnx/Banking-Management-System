@@ -19,6 +19,16 @@ public final class BankingService {
         changeBalance(accountId, validateAmount(amount).negate());
     }
 
+    public void transfer(long sourceId, long destinationId, BigDecimal amount) throws SQLException {
+        BigDecimal validated = validateAmount(amount);
+        inTransaction(connection -> {
+            updateBalance(connection, sourceId, validated.negate());
+            updateBalance(connection, destinationId, validated);
+            recordTransaction(connection, sourceId, destinationId, "TRANSFER_OUT", validated);
+            recordTransaction(connection, destinationId, sourceId, "TRANSFER_IN", validated);
+        });
+    }
+
     private void changeBalance(long accountId, BigDecimal delta) throws SQLException {
         inTransaction(connection -> {
             updateBalance(connection, accountId, delta);

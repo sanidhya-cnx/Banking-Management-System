@@ -128,6 +128,11 @@ public final class BankingApplication {
         System.out.printf("Transfer %s from account %d (%s) to account %d (%s).%n",
                 amount, source.id(), source.customer().fullName(),
                 destination.id(), destination.customer().fullName());
+
+        if ("y".equalsIgnoreCase(read(input, "Confirm transfer [y/N]: "))) {
+            banking.transfer(sourceId, destinationId, amount);
+            System.out.println("Transfer completed.");
+        }
     }
 
     private static Long readAccountId(Scanner input, String prompt) {

@@ -1,6 +1,7 @@
 package com.banking;
 
 import com.banking.db.AccountRepository;
+import com.banking.db.TransactionRepository;
 import com.banking.service.BankingService;
 
 import java.math.BigDecimal;
@@ -10,6 +11,7 @@ import java.util.Scanner;
 public final class BankingApplication {
     private final AccountRepository accounts = new AccountRepository();
 
+    private final TransactionRepository transactions = new TransactionRepository();
     private final BankingService banking = new BankingService();
 
     public static void main(String[] args) {
@@ -26,6 +28,7 @@ public final class BankingApplication {
             System.out.println("3. Deposit");
             System.out.println("4. Withdraw");
             System.out.println("5. Transfer funds");
+            System.out.println("6. Transaction history");
             System.out.println("0. Exit");
             String option = read(input, "Choose an option: ");
             if (option == null || option.equals("0")) {
@@ -39,6 +42,7 @@ public final class BankingApplication {
                     case "3" -> changeBalance(input, true);
                     case "4" -> changeBalance(input, false);
                     case "5" -> transfer(input);
+                    case "6" -> showHistory(input);
                     default -> System.out.println("Invalid option.");
                 }
             } catch (IllegalArgumentException | IllegalStateException applicationError) {
@@ -137,6 +141,24 @@ public final class BankingApplication {
             } catch (SQLException databaseError) {
                 System.out.println("Could not confirm the transfer. Check the account balances before retrying.");
             }
+        }
+    }
+
+    private void showHistory(Scanner input) throws SQLException {
+        Long accountId = readAccountId(input, "Account number: ");
+        if (accountId == null) {
+            return;
+        }
+        var account = accounts.findById(accountId)
+                .orElseThrow(() -> new IllegalArgumentException("Account not found."));
+        var history = transactions.findByAccountId(account.id());
+        System.out.printf("Transaction history for account %d%n", account.id());
+        if (history.isEmpty()) {
+            System.out.println("No transactions found.");
+            return;
+        }
+        for (var transaction : history) {
+            System.out.printf("Transaction %d%n", transaction.id());
         }
     }
 

@@ -1,12 +1,16 @@
 package com.banking;
 
 import com.banking.db.AccountRepository;
+import com.banking.service.BankingService;
 
+import java.math.BigDecimal;
 import java.sql.SQLException;
 import java.util.Scanner;
 
 public final class BankingApplication {
     private final AccountRepository accounts = new AccountRepository();
+
+    private final BankingService banking = new BankingService();
 
     public static void main(String[] args) {
         try (Scanner input = new Scanner(System.in)) {
@@ -19,6 +23,8 @@ public final class BankingApplication {
         while (true) {
             System.out.println("1. Create an account");
             System.out.println("2. Look up an account");
+            System.out.println("3. Deposit");
+            System.out.println("4. Withdraw");
             System.out.println("0. Exit");
             String option = read(input, "Choose an option: ");
             if (option == null || option.equals("0")) {
@@ -29,10 +35,12 @@ public final class BankingApplication {
                 switch (option) {
                     case "1" -> createAccount(input);
                     case "2" -> lookUpAccount(input);
+                    case "3" -> changeBalance(input, true);
+                    case "4" -> changeBalance(input, false);
                     default -> System.out.println("Invalid option.");
                 }
-            } catch (IllegalStateException configurationError) {
-                System.out.println(configurationError.getMessage());
+            } catch (IllegalArgumentException | IllegalStateException applicationError) {
+                System.out.println(applicationError.getMessage());
             } catch (SQLException databaseError) {
                 if (databaseError.getErrorCode() == 1062) {
                     System.out.println("A customer with that email already exists.");
@@ -67,19 +75,8 @@ public final class BankingApplication {
     }
 
     private void lookUpAccount(Scanner input) throws SQLException {
-        String value = read(input, "Account number: ");
-        if (value == null) {
-            return;
-        }
-
-        long accountId;
-        try {
-            accountId = Long.parseLong(value);
-            if (accountId <= 0) {
-                throw new NumberFormatException();
-            }
-        } catch (NumberFormatException invalidAccountNumber) {
-            System.out.println("Enter a positive whole account number.");
+        Long accountId = readAccountId(input, "Account number: ");
+        if (accountId == null) {
             return;
         }
 
@@ -87,6 +84,54 @@ public final class BankingApplication {
                 account -> System.out.printf("Account %d | Customer: %s | Balance: %s%n",
                         account.id(), account.customer().fullName(), account.balance().toPlainString()),
                 () -> System.out.println("Account not found."));
+    }
+
+    private void changeBalance(Scanner input, boolean deposit) throws SQLException {
+        Long accountId = readAccountId(input, "Account number: ");
+        if (accountId == null) {
+            return;
+        }
+        BigDecimal amount = readAmount(input);
+        if (amount == null) {
+            return;
+        }
+
+        if (deposit) {
+            banking.deposit(accountId, amount);
+            System.out.println("Deposit completed.");
+        } else {
+            banking.withdraw(accountId, amount);
+            System.out.println("Withdrawal completed.");
+        }
+    }
+
+    private static Long readAccountId(Scanner input, String prompt) {
+        String value = read(input, prompt);
+        if (value == null) {
+            return null;
+        }
+
+        try {
+            long accountId = Long.parseLong(value);
+            if (accountId > 0) {
+                return accountId;
+            }
+        } catch (NumberFormatException invalidAccountNumber) {
+            throw new IllegalArgumentException("Enter a positive whole account number.");
+        }
+        throw new IllegalArgumentException("Enter a positive whole account number.");
+    }
+
+    private static BigDecimal readAmount(Scanner input) {
+        String value = read(input, "Amount: ");
+        if (value == null) {
+            return null;
+        }
+        try {
+            return new BigDecimal(value);
+        } catch (NumberFormatException invalidAmount) {
+            throw new IllegalArgumentException("Enter a valid decimal amount.");
+        }
     }
 
     private static String read(Scanner input, String prompt) {

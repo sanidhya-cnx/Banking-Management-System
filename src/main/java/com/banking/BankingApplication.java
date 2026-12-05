@@ -121,6 +121,7 @@ public final class BankingApplication {
             return;
         }
 
+        amount = BankingService.validateTransfer(sourceId, destinationId, amount);
         var source = accounts.findById(sourceId)
                 .orElseThrow(() -> new IllegalArgumentException("Source account not found."));
         var destination = accounts.findById(destinationId)
@@ -130,8 +131,12 @@ public final class BankingApplication {
                 destination.id(), destination.customer().fullName());
 
         if ("y".equalsIgnoreCase(read(input, "Confirm transfer [y/N]: "))) {
-            banking.transfer(sourceId, destinationId, amount);
-            System.out.println("Transfer completed.");
+            try {
+                banking.transfer(sourceId, destinationId, amount);
+                System.out.println("Transfer completed.");
+            } catch (SQLException databaseError) {
+                System.out.println("Could not confirm the transfer. Check the account balances before retrying.");
+            }
         }
     }
 

@@ -19,14 +19,49 @@ public final class BankingService {
         changeBalance(accountId, validateAmount(amount).negate());
     }
 
+    public static BigDecimal validateTransfer(long sourceId, long destinationId, BigDecimal amount) {
+        if (sourceId <= 0 || destinationId <= 0) {
+            throw new IllegalArgumentException("Enter two positive account numbers.");
+        }
+        if (sourceId == destinationId) {
+            throw new IllegalArgumentException("Choose two different accounts.");
+        }
+        return validateAmount(amount);
+    }
+
     public void transfer(long sourceId, long destinationId, BigDecimal amount) throws SQLException {
-        BigDecimal validated = validateAmount(amount);
+        BigDecimal validated = validateTransfer(sourceId, destinationId, amount);
         inTransaction(connection -> {
+            long firstId = Math.min(sourceId, destinationId);
+            long secondId = Math.max(sourceId, destinationId);
+            BigDecimal firstBalance = lockBalance(connection, firstId, firstId == sourceId);
+            BigDecimal secondBalance = lockBalance(connection, secondId, secondId == sourceId);
+            BigDecimal sourceBalance = firstId == sourceId ? firstBalance : secondBalance;
+            BigDecimal destinationBalance = firstId == sourceId ? secondBalance : firstBalance;
+            if (sourceBalance.compareTo(validated) < 0) {
+                throw new IllegalArgumentException("Insufficient funds in the source account.");
+            }
+            if (destinationBalance.add(validated).compareTo(MAX_BALANCE) > 0) {
+                throw new IllegalArgumentException("The transfer would exceed the destination account balance limit.");
+            }
             updateBalance(connection, sourceId, validated.negate());
             updateBalance(connection, destinationId, validated);
             recordTransaction(connection, sourceId, destinationId, "TRANSFER_OUT", validated);
             recordTransaction(connection, destinationId, sourceId, "TRANSFER_IN", validated);
         });
+    }
+
+    private static BigDecimal lockBalance(Connection connection, long accountId, boolean source)
+            throws SQLException {
+        try (var query = connection.prepareStatement("SELECT balance FROM accounts WHERE id = ? FOR UPDATE")) {
+            query.setLong(1, accountId);
+            try (var rows = query.executeQuery()) {
+                if (!rows.next()) {
+                    throw new IllegalArgumentException(source ? "Source account not found." : "Destination account not found.");
+                }
+                return rows.getBigDecimal("balance");
+            }
+        }
     }
 
     private void changeBalance(long accountId, BigDecimal delta) throws SQLException {

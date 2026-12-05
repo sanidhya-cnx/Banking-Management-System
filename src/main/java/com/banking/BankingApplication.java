@@ -25,6 +25,7 @@ public final class BankingApplication {
             System.out.println("2. Look up an account");
             System.out.println("3. Deposit");
             System.out.println("4. Withdraw");
+            System.out.println("5. Transfer funds");
             System.out.println("0. Exit");
             String option = read(input, "Choose an option: ");
             if (option == null || option.equals("0")) {
@@ -37,6 +38,7 @@ public final class BankingApplication {
                     case "2" -> lookUpAccount(input);
                     case "3" -> changeBalance(input, true);
                     case "4" -> changeBalance(input, false);
+                    case "5" -> transfer(input);
                     default -> System.out.println("Invalid option.");
                 }
             } catch (IllegalArgumentException | IllegalStateException applicationError) {
@@ -103,6 +105,29 @@ public final class BankingApplication {
             banking.withdraw(accountId, amount);
             System.out.println("Withdrawal completed.");
         }
+    }
+
+    private void transfer(Scanner input) throws SQLException {
+        Long sourceId = readAccountId(input, "Source account number: ");
+        if (sourceId == null) {
+            return;
+        }
+        Long destinationId = readAccountId(input, "Destination account number: ");
+        if (destinationId == null) {
+            return;
+        }
+        BigDecimal amount = readAmount(input);
+        if (amount == null) {
+            return;
+        }
+
+        var source = accounts.findById(sourceId)
+                .orElseThrow(() -> new IllegalArgumentException("Source account not found."));
+        var destination = accounts.findById(destinationId)
+                .orElseThrow(() -> new IllegalArgumentException("Destination account not found."));
+        System.out.printf("Transfer %s from account %d (%s) to account %d (%s).%n",
+                amount, source.id(), source.customer().fullName(),
+                destination.id(), destination.customer().fullName());
     }
 
     private static Long readAccountId(Scanner input, String prompt) {

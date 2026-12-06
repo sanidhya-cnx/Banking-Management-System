@@ -7,10 +7,12 @@ import com.banking.service.BankingService;
 import java.math.BigDecimal;
 import java.sql.SQLException;
 import java.util.Scanner;
+import java.util.regex.Pattern;
 
 public final class BankingApplication {
-    private final AccountRepository accounts = new AccountRepository();
+    private static final Pattern DECIMAL_AMOUNT = Pattern.compile("[0-9]{1,17}(?:\\.[0-9]{1,2})?");
 
+    private final AccountRepository accounts = new AccountRepository();
     private final TransactionRepository transactions = new TransactionRepository();
     private final BankingService banking = new BankingService();
 
@@ -43,12 +45,12 @@ public final class BankingApplication {
                     case "4" -> changeBalance(input, false);
                     case "5" -> transfer(input);
                     case "6" -> showHistory(input);
-                    default -> System.out.println("Invalid option.");
+                    default -> System.out.println("Choose a menu option from 0 to 6.");
                 }
             } catch (IllegalArgumentException | IllegalStateException applicationError) {
                 System.out.println(applicationError.getMessage());
             } catch (SQLException databaseError) {
-                if (databaseError.getErrorCode() == 1062) {
+                if (option.equals("1") && databaseError.getErrorCode() == 1062) {
                     System.out.println("A customer with that email already exists.");
                 } else {
                     System.out.println("The database operation failed. Check your database connection and setup.");
@@ -62,7 +64,7 @@ public final class BankingApplication {
         if (name == null) {
             return;
         }
-        if (name.isEmpty() || name.length() > 120) {
+        if (name.isEmpty() || name.codePointCount(0, name.length()) > 120) {
             System.out.println("Enter a customer name between 1 and 120 characters.");
             return;
         }
@@ -134,7 +136,7 @@ public final class BankingApplication {
                 amount, source.id(), source.customer().fullName(),
                 destination.id(), destination.customer().fullName());
 
-        if ("y".equalsIgnoreCase(read(input, "Confirm transfer [y/N]: "))) {
+        if (confirmTransfer(input)) {
             try {
                 banking.transfer(sourceId, destinationId, amount);
                 System.out.println("Transfer completed.");
@@ -191,10 +193,26 @@ public final class BankingApplication {
         if (value == null) {
             return null;
         }
-        try {
-            return new BigDecimal(value);
-        } catch (NumberFormatException invalidAmount) {
-            throw new IllegalArgumentException("Enter a valid decimal amount.");
+        if (!DECIMAL_AMOUNT.matcher(value).matches()) {
+            throw new IllegalArgumentException("Enter an amount like 25 or 25.50, with up to 17 whole digits and two decimal places.");
+        }
+        BigDecimal amount = new BigDecimal(value);
+        if (amount.signum() <= 0) {
+            throw new IllegalArgumentException("Enter an amount greater than zero.");
+        }
+        return amount;
+    }
+
+    private static boolean confirmTransfer(Scanner input) {
+        while (true) {
+            String answer = read(input, "Confirm transfer [y/N]: ");
+            if (answer == null || answer.isEmpty() || answer.equalsIgnoreCase("n")) {
+                return false;
+            }
+            if (answer.equalsIgnoreCase("y")) {
+                return true;
+            }
+            System.out.println("Enter y to confirm or n to cancel.");
         }
     }
 

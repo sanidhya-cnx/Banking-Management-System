@@ -87,8 +87,27 @@ The console can open before you configure MySQL. Set up the database before usin
 
 Keep the database password outside version control. If you use a different database name, host, or port, update the JDBC URL and apply the schema and grants to that database.
 
-## Account management
+## Console menu
 
-Choose **Create an account** and enter a new customer's name and email. The application creates the customer and a zero-balance account together, then shows the account number.
+| Option | Action |
+| --- | --- |
+| 1 | Create a customer and a zero-balance account. Use a different email address for each customer. |
+| 2 | Look up an account by number to see the holder and current balance. |
+| 3 | Deposit funds into an account. |
+| 4 | Withdraw funds from an account with enough available balance. |
+| 5 | Preview a transfer between two accounts. Enter **y** to confirm or **n** to cancel. |
+| 6 | View an account's transactions, newest first, with UTC timestamps and counterparty account numbers for transfers. |
+| 0 | Exit the application. |
 
-Choose **Look up an account** and enter that number to view the customer's name and the current balance.
+Enter amounts as positive decimals with up to two fractional digits, such as **25** or **25.50**.
+
+## Example workflow
+
+1. Choose **1** twice to create accounts for Asha and Ravi. Record both account numbers.
+2. Choose **3** and deposit **100.00** into Asha's account.
+3. Choose **4** and withdraw **20.00** from Asha's account.
+4. Choose **5** and enter Asha's account as the source, Ravi's as the destination, and **30.00** as the amount. Review the preview and enter **y**.
+5. Choose **2** to check each balance. Asha should have **50.00** and Ravi should have **30.00**.
+6. Choose **6** for Asha's account. It should show a transfer out, a withdrawal, and a deposit. Ravi's history should show one transfer in.
+
+If the console cannot confirm a money movement, check the relevant transaction history before retrying.

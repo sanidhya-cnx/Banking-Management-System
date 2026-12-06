@@ -35,15 +35,57 @@ java -cp 'target/classes;target/dependency/*' com.banking.BankingApplication
 
 The console can open before you configure MySQL. Set up the database before using account or transaction options.
 
-## Database
+## Database configuration
 
-Create an empty MySQL database named `banking`, then load the schema with a MySQL user that has permission to create tables.
+1. Open the MySQL client as an administrator with `mysql -u root -p`. Create the database and a dedicated application user. Replace `REPLACE_WITH_A_LOCAL_PASSWORD` with a password you choose.
 
-```sh
-mysql -u your_mysql_user -p banking < src/main/resources/schema.sql
-```
+   ```sql
+   CREATE DATABASE banking CHARACTER SET utf8mb4;
+   CREATE USER 'banking_app'@'localhost' IDENTIFIED BY 'REPLACE_WITH_A_LOCAL_PASSWORD';
+   ```
 
-Set `BANK_DB_URL` to your JDBC URL (for example, `jdbc:mysql://localhost:3306/banking`). Set `BANK_DB_USER` and `BANK_DB_PASSWORD` to the credentials the application should use. Keep the credentials outside version control.
+2. Exit the MySQL client and load the schema from the project root as the administrator. The script creates the customers, accounts, and transactions tables.
+
+   ```sh
+   mysql -u root -p banking -e "source src/main/resources/schema.sql"
+   ```
+
+3. Reopen the MySQL client as the administrator and grant the application user access to those tables.
+
+   ```sql
+   GRANT SELECT, INSERT ON banking.customers TO 'banking_app'@'localhost';
+   GRANT SELECT, INSERT, UPDATE ON banking.accounts TO 'banking_app'@'localhost';
+   GRANT SELECT, INSERT ON banking.transactions TO 'banking_app'@'localhost';
+   ```
+
+4. Set the environment variables in the same shell you use to launch the application.
+
+   | Variable | Value |
+   | --- | --- |
+   | `BANK_DB_URL` | JDBC URL, for example `jdbc:mysql://localhost:3306/banking` |
+   | `BANK_DB_USER` | The MySQL application user, for example `banking_app` |
+   | `BANK_DB_PASSWORD` | The password for that user |
+
+   In Bash or Zsh, enter the database password when prompted.
+
+   ```sh
+   export BANK_DB_URL='jdbc:mysql://localhost:3306/banking'
+   export BANK_DB_USER='banking_app'
+   printf 'Database password: '
+   read -rs BANK_DB_PASSWORD
+   printf '\n'
+   export BANK_DB_PASSWORD
+   ```
+
+   In Windows PowerShell, use the following commands.
+
+   ```powershell
+   $env:BANK_DB_URL = 'jdbc:mysql://localhost:3306/banking'
+   $env:BANK_DB_USER = 'banking_app'
+   $env:BANK_DB_PASSWORD = (Get-Credential -UserName 'banking_app' -Message 'MySQL password').GetNetworkCredential().Password
+   ```
+
+Keep the database password outside version control. If you use a different database name, host, or port, update the JDBC URL and apply the schema and grants to that database.
 
 ## Account management
 

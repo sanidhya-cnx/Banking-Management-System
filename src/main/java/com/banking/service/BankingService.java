@@ -11,12 +11,12 @@ import java.sql.Types;
 public final class BankingService {
     private static final BigDecimal MAX_BALANCE = new BigDecimal("99999999999999999.99");
 
-    public void deposit(long accountId, BigDecimal amount) throws SQLException {
-        changeBalance(accountId, validateAmount(amount));
+    public BigDecimal deposit(long accountId, BigDecimal amount) throws SQLException {
+        return changeBalance(accountId, validateAmount(amount));
     }
 
-    public void withdraw(long accountId, BigDecimal amount) throws SQLException {
-        changeBalance(accountId, validateAmount(amount).negate());
+    public BigDecimal withdraw(long accountId, BigDecimal amount) throws SQLException {
+        return changeBalance(accountId, validateAmount(amount).negate());
     }
 
     public static BigDecimal validateTransfer(long sourceId, long destinationId, BigDecimal amount) {
@@ -29,9 +29,9 @@ public final class BankingService {
         return validateAmount(amount);
     }
 
-    public void transfer(long sourceId, long destinationId, BigDecimal amount) throws SQLException {
+    public BigDecimal transfer(long sourceId, long destinationId, BigDecimal amount) throws SQLException {
         BigDecimal validated = validateTransfer(sourceId, destinationId, amount);
-        inTransaction(connection -> {
+        return inTransaction(connection -> {
             // Lock accounts in the same order even for transfers in opposite directions.
             long firstId = Math.min(sourceId, destinationId);
             long secondId = Math.max(sourceId, destinationId);
@@ -45,10 +45,12 @@ public final class BankingService {
             if (destinationBalance.add(validated).compareTo(MAX_BALANCE) > 0) {
                 throw new IllegalArgumentException("The transfer would exceed the destination account balance limit.");
             }
-            writeBalance(connection, sourceId, sourceBalance.subtract(validated));
+            BigDecimal newSourceBalance = sourceBalance.subtract(validated);
+            writeBalance(connection, sourceId, newSourceBalance);
             writeBalance(connection, destinationId, destinationBalance.add(validated));
             recordTransaction(connection, sourceId, destinationId, "TRANSFER_OUT", validated);
             recordTransaction(connection, destinationId, sourceId, "TRANSFER_IN", validated);
+            return newSourceBalance;
         });
     }
 
@@ -65,19 +67,23 @@ public final class BankingService {
         }
     }
 
-    private void changeBalance(long accountId, BigDecimal delta) throws SQLException {
+    private BigDecimal changeBalance(long accountId, BigDecimal delta) throws SQLException {
         if (accountId <= 0) {
             throw new IllegalArgumentException("Enter a positive whole account number.");
         }
-        inTransaction(connection -> {
+        return inTransaction(connection -> {
             BigDecimal balance = lockBalance(connection, accountId, "Account");
             BigDecimal newBalance = balance.add(delta);
-            if (newBalance.signum() < 0 || newBalance.compareTo(MAX_BALANCE) > 0) {
-                throw new IllegalArgumentException("Insufficient funds or balance limit exceeded.");
+            if (newBalance.signum() < 0) {
+                throw new IllegalArgumentException("Insufficient funds in account " + accountId + ".");
+            }
+            if (newBalance.compareTo(MAX_BALANCE) > 0) {
+                throw new IllegalArgumentException("The deposit would exceed the balance limit for account " + accountId + ".");
             }
             writeBalance(connection, accountId, newBalance);
             String type = delta.signum() > 0 ? "DEPOSIT" : "WITHDRAWAL";
             recordTransaction(connection, accountId, null, type, delta.abs());
+            return newBalance;
         });
     }
 
@@ -106,12 +112,13 @@ public final class BankingService {
         }
     }
 
-    private static void inTransaction(TransactionWork work) throws SQLException {
+    private static BigDecimal inTransaction(TransactionWork work) throws SQLException {
         try (var connection = Database.openConnection()) {
             connection.setAutoCommit(false);
             try {
-                work.execute(connection);
+                BigDecimal balance = work.execute(connection);
                 connection.commit();
+                return balance;
             } catch (SQLException | RuntimeException failure) {
                 try {
                     connection.rollback();
@@ -125,7 +132,7 @@ public final class BankingService {
 
     @FunctionalInterface
     private interface TransactionWork {
-        void execute(Connection connection) throws SQLException;
+        BigDecimal execute(Connection connection) throws SQLException;
     }
 
     private static BigDecimal validateAmount(BigDecimal amount) {

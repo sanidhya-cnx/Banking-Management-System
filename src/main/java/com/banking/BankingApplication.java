@@ -94,7 +94,7 @@ public final class BankingApplication {
                 () -> System.out.println("Account not found."));
     }
 
-    private void changeBalance(Scanner input, boolean deposit) throws SQLException {
+    private void changeBalance(Scanner input, boolean deposit) {
         Long accountId = readAccountId(input, "Account number: ");
         if (accountId == null) {
             return;
@@ -104,12 +104,14 @@ public final class BankingApplication {
             return;
         }
 
-        if (deposit) {
-            banking.deposit(accountId, amount);
-            System.out.println("Deposit completed.");
-        } else {
-            banking.withdraw(accountId, amount);
-            System.out.println("Withdrawal completed.");
+        String operation = deposit ? "Deposit" : "Withdrawal";
+        try {
+            BigDecimal balance = deposit ? banking.deposit(accountId, amount) : banking.withdraw(accountId, amount);
+            System.out.printf("%s of %s completed for account %d. Balance after transaction: %s%n",
+                    operation, amount.setScale(2).toPlainString(), accountId, balance.toPlainString());
+        } catch (SQLException databaseError) {
+            System.out.printf("Could not confirm the %s for account %d. Check transaction history before retrying.%n",
+                    deposit ? "deposit" : "withdrawal", accountId);
         }
     }
 
@@ -136,13 +138,18 @@ public final class BankingApplication {
                 amount, source.id(), source.customer().fullName(),
                 destination.id(), destination.customer().fullName());
 
-        if (confirmTransfer(input)) {
-            try {
-                banking.transfer(sourceId, destinationId, amount);
-                System.out.println("Transfer completed.");
-            } catch (SQLException databaseError) {
-                System.out.println("Could not confirm the transfer. Check the account balances before retrying.");
-            }
+        if (!confirmTransfer(input)) {
+            System.out.println("Transfer cancelled.");
+            return;
+        }
+
+        try {
+            BigDecimal sourceBalance = banking.transfer(sourceId, destinationId, amount);
+            System.out.printf("Transferred %s from account %d to account %d. Source balance after transfer: %s%n",
+                    amount.toPlainString(), sourceId, destinationId, sourceBalance.toPlainString());
+        } catch (SQLException databaseError) {
+            System.out.printf("Could not confirm the transfer from account %d to account %d. "
+                    + "Check transaction history before retrying.%n", sourceId, destinationId);
         }
     }
 

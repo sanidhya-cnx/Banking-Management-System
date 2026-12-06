@@ -32,10 +32,11 @@ public final class BankingService {
     public void transfer(long sourceId, long destinationId, BigDecimal amount) throws SQLException {
         BigDecimal validated = validateTransfer(sourceId, destinationId, amount);
         inTransaction(connection -> {
+            // Lock accounts in the same order even for transfers in opposite directions.
             long firstId = Math.min(sourceId, destinationId);
             long secondId = Math.max(sourceId, destinationId);
-            BigDecimal firstBalance = lockBalance(connection, firstId, firstId == sourceId);
-            BigDecimal secondBalance = lockBalance(connection, secondId, secondId == sourceId);
+            BigDecimal firstBalance = lockBalance(connection, firstId, firstId == sourceId ? "Source account" : "Destination account");
+            BigDecimal secondBalance = lockBalance(connection, secondId, secondId == sourceId ? "Source account" : "Destination account");
             BigDecimal sourceBalance = firstId == sourceId ? firstBalance : secondBalance;
             BigDecimal destinationBalance = firstId == sourceId ? secondBalance : firstBalance;
             if (sourceBalance.compareTo(validated) < 0) {
@@ -44,20 +45,20 @@ public final class BankingService {
             if (destinationBalance.add(validated).compareTo(MAX_BALANCE) > 0) {
                 throw new IllegalArgumentException("The transfer would exceed the destination account balance limit.");
             }
-            updateBalance(connection, sourceId, validated.negate());
-            updateBalance(connection, destinationId, validated);
+            writeBalance(connection, sourceId, sourceBalance.subtract(validated));
+            writeBalance(connection, destinationId, destinationBalance.add(validated));
             recordTransaction(connection, sourceId, destinationId, "TRANSFER_OUT", validated);
             recordTransaction(connection, destinationId, sourceId, "TRANSFER_IN", validated);
         });
     }
 
-    private static BigDecimal lockBalance(Connection connection, long accountId, boolean source)
+    private static BigDecimal lockBalance(Connection connection, long accountId, String accountLabel)
             throws SQLException {
         try (var query = connection.prepareStatement("SELECT balance FROM accounts WHERE id = ? FOR UPDATE")) {
             query.setLong(1, accountId);
             try (var rows = query.executeQuery()) {
                 if (!rows.next()) {
-                    throw new IllegalArgumentException(source ? "Source account not found." : "Destination account not found.");
+                    throw new IllegalArgumentException(accountLabel + " not found.");
                 }
                 return rows.getBigDecimal("balance");
             }
@@ -65,25 +66,27 @@ public final class BankingService {
     }
 
     private void changeBalance(long accountId, BigDecimal delta) throws SQLException {
+        if (accountId <= 0) {
+            throw new IllegalArgumentException("Enter a positive whole account number.");
+        }
         inTransaction(connection -> {
-            updateBalance(connection, accountId, delta);
+            BigDecimal balance = lockBalance(connection, accountId, "Account");
+            BigDecimal newBalance = balance.add(delta);
+            if (newBalance.signum() < 0 || newBalance.compareTo(MAX_BALANCE) > 0) {
+                throw new IllegalArgumentException("Insufficient funds or balance limit exceeded.");
+            }
+            writeBalance(connection, accountId, newBalance);
             String type = delta.signum() > 0 ? "DEPOSIT" : "WITHDRAWAL";
             recordTransaction(connection, accountId, null, type, delta.abs());
         });
     }
 
-    private static void updateBalance(Connection connection, long accountId, BigDecimal delta) throws SQLException {
-        String sql = """
-                UPDATE accounts SET balance = balance + ?
-                WHERE id = ? AND balance + ? BETWEEN 0 AND ?
-                """;
-        try (var update = connection.prepareStatement(sql)) {
-            update.setBigDecimal(1, delta);
+    private static void writeBalance(Connection connection, long accountId, BigDecimal balance) throws SQLException {
+        try (var update = connection.prepareStatement("UPDATE accounts SET balance = ? WHERE id = ?")) {
+            update.setBigDecimal(1, balance);
             update.setLong(2, accountId);
-            update.setBigDecimal(3, delta);
-            update.setBigDecimal(4, MAX_BALANCE);
-            if (update.executeUpdate() == 0) {
-                throw new IllegalArgumentException("Account not found, insufficient funds, or balance limit exceeded.");
+            if (update.executeUpdate() != 1) {
+                throw new SQLException("Expected to update exactly one locked account.");
             }
         }
     }
